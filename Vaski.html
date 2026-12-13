@@ -1,0 +1,102 @@
+<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vaski • Base Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#edf4fc;font:15px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:36px 5%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{letter-spacing:3px}i{color:#69e8c1;font-style:normal}small,p,label,th{color:#9eafc5}h1{font-size:clamp(26px,5vw,44px);margin:24px 0 0;letter-spacing:-1px}h3{margin:0 0 10px}button,input{padding:10px 14px;border:1px solid #34465b;background:#182639;color:white;border-radius:10px;font:inherit}button{cursor:pointer}button:disabled,input:disabled{opacity:.5;cursor:default}#go{background:#69e8c1;color:#09221b;font-weight:bold}input{width:105px;display:block;margin-top:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:18px 0}article,section{background:#111c29;border:1px solid #243448;border-radius:16px;padding:18px;overflow:auto}article b{display:block;font:600 25px/1.7 monospace}section{margin:14px 0}svg{width:100%;height:145px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:9px;text-align:right;border-bottom:1px solid #263648}td:first-child,th:first-child{text-align:left}.neg{color:#ffa68e}.pos{color:#69e8c1}#state{max-width:100%;overflow-wrap:anywhere}summary{cursor:pointer}p{margin:8px 0}
+</style>
+<main><header><strong><i>◈</i> VASKI / LAB</strong><small>BASE 8453　•　UNISWAP V3　•　PAPER ONLY</small></header>
+<h1>USDC <i>⇄</i> WETH</h1><p>ვირტუალური ვაჭრობა • 0.05% და 0.30% პულები • საფულის გარეშე</p>
+<section><div class="row"><label>თანხა · USDC<input id="size" type="number" value="100" min="1" max="1000" step="1"></label><label>ქსელის ხარჯი · USDC<input id="cost" type="number" value="0.05" min="0" max="10" step=".01"></label><label>ფასის მარაგი · %<input id="slip" type="number" value="0.10" min="0" max="5" step=".01"></label>
+<div><button id="go">დაწყება</button> <button id="demo">დემო</button> <button id="stop" disabled>გაჩერება</button></div></div>
+<p id="state" role="status">დაწყება • Base-ის საჯარო მონაცემები. დემო • გამოგონილი მონაცემები.</p></section>
+<div class="grid"><article><small>ბალანსი · USDC</small><b id="bal">1,000.00</b></article><article><small>შედეგი · USDC</small><b id="profit">0.0000</b></article><article><small>სიმულაციები</small><b id="fills">0</b></article><article><small>მაქს. ვარდნა</small><b id="dd">0.00%</b></article></div>
+<section><div class="row"><h3>საუკეთესო მარშრუტი</h3><i id="edge">—</i></div><small>მოსალოდნელი წმინდა სხვაობა USDC-ში • ბოლო 90 დაკვირვება • წყვეტილი ხაზი = 0</small>
+<svg viewBox="0 0 860 145" preserveAspectRatio="none"><path stroke="#64758a" stroke-dasharray="5 6" d="M0 72H860"/><polyline id="line" stroke="#69e8c1" stroke-width="2.5" fill="none"/></svg>
+<p id="signal">მოდელი ელოდება მონაცემებს</p></section>
+<section><div class="row"><h3>დაკვირვებები</h3><button id="csv" disabled>CSV ↓</button></div>
+<table><thead><tr><th>დრო</th><th>ბლოკი</th><th>0.05 → 0.30 %</th><th>0.30 → 0.05 %</th><th>შედეგი</th></tr></thead><tbody id="rows"></tbody></table></section>
+<details open><summary>როგორ ითვლება შედეგი</summary><p>ყოველ 20 წამში ბოტი ამოწმებს USDC → WETH → USDC გაცვლას. პულის საკომისიო და მოცულობის გავლენა უკვე შედის ფასში. ქსელის ხარჯი და ფასის ცვლილების მარაგი ორივე გაცვლისთვის ჯამური ვარაუდებია. მითითებული ხარჯები რეალურ დროში არ იზომება.</p>
+<p>დადებითი სხვაობისას ბოტი იმავე მარშრუტს შემდეგ შემოწმებაზე ვირტუალურად ასრულებს, თუნდაც ზარალი მიიღოს. შეცდომისას სიგნალი უქმდება. 5% ვარდნაზე სესია ჩერდება. მოდელი წინა ფასების მიხედვით აფასებს მიმართულებას და ვაჭრობას არ მართავს.</p>
+<p>დატოვე გვერდი გახსნილი. ფონურ რეჟიმში ბრაუზერმა შეიძლება შემოწმება შეანელოს. მონაცემები მხოლოდ ამ სესიაში ინახება. ხელახლა დაწყებამდე ჩამოტვირთე CSV. რეალური შესრულება და მოგება გარანტირებული არ არის.</p></details></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const Q='0x3d4e44eb1374240ce5f1b871ab261cd16335b76a',U='833589fcd6edb6e08f4c7c32d4f71b54bda02913',W='4200000000000000000000000000000000000006';
+const word=n=>BigInt(n).toString(16).padStart(64,'0');
+function callData(a,b,n,fee){return '0xc6a5026a'+a.padStart(64,'0')+b.padStart(64,'0')+word(n)+word(fee)+word(0)}
+let seq=0;
+async function rpc(method,params=[]){
+ if(!['eth_chainId','eth_getBlockByNumber','eth_call'].includes(method))throw Error('RPC');
+ const id=++seq,r=await fetch('https://mainnet.base.org',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method,params,id}),signal:AbortSignal.timeout(7000)});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const v=await r.json();if(v.id!==id||v.error||!v.result)throw Error('RPC პასუხი მიუწვდომელია');return v.result
+}
+async function quote(a,b,n,fee,block){
+ const x=await rpc('eth_call',[{to:Q,data:callData(a,b,n,fee)},block]);
+ if(!/^0x[0-9a-f]{256}$/i.test(x))throw Error('QuoterV2');
+ const out=BigInt(x.slice(0,66));if(out<=0n)throw Error('ფასი მიუწვდომელია');return out
+}
+async function market(size){
+ if(BigInt(await rpc('eth_chainId'))!==8453n)throw Error('არასწორი ქსელი');
+ const b=await rpc('eth_getBlockByNumber',['latest',false]);
+ const fees=[500,3000],amount=BigInt(size)*1000000n;
+ const buy=await Promise.all(fees.map(f=>quote(U,W,amount,f,b.number)));
+ const sell=await Promise.all(buy.map((v,i)=>quote(W,U,v,fees[1-i],b.number)));
+ if(!(Math.abs(Date.now()/1000-Number(b.timestamp))<45)||!Number.isSafeInteger(Number(b.number)))throw Error('ძველი ბლოკი');
+ return {block:Number(b.number),price:size*1e18/Number(buy[0]),out:sell.map(v=>Number(v)/1e6)}
+}
+function fresh(){return {cash:1000,peak:1000,dd:0,fills:0,pending:null,log:[],w:[0,0,0],x:null,prev:0,trained:0}}
+function learn(s,p){
+ const prob=()=>1/(1+Math.exp(-s.x.reduce((a,x,i)=>a+x*s.w[i],0)));
+ const ret=s.prev?Math.max(-1,Math.min(1,1000*(p/s.prev-1))):0;
+ if(s.x&&ret){const e=Number(ret>0)-prob();s.w=s.w.map((w,i)=>w*.995+.08*e*s.x[i]);s.trained++}
+ s.x=[1,ret,s.x?s.x[1]:0];s.prev=p;return prob()
+}
+function step(s,m,c){
+ const last=s.log.at(-1);if(last&&last.block>=m.block)throw Error('ბლოკი არ განახლებულა');
+ if(![m.price,...m.out].every(v=>Number.isFinite(v)&&v>0)||m.out.some(v=>v>c.size*2))throw Error('უჩვეულო ფასი');
+ const net=m.out.map(v=>v*(1-c.slip/100)-c.size-c.cost),best=Number(net[1]>net[0]);
+ const route=s.pending,pnl=route===null?null:net[route];s.pending=null;
+ if(pnl!==null){s.cash+=pnl;s.fills++;s.peak=Math.max(s.peak,s.cash);s.dd=Math.max(s.dd,1-s.cash/s.peak)}
+ else if(net[best]>0&&s.cash>=c.size+c.cost)s.pending=best;
+ const row={time:new Date().toISOString(),block:m.block,price:m.price,a:net[0],b:net[1],best:net[best],pending:s.pending,route,pnl,cash:s.cash,score:learn(s,m.price)};
+ s.log.push(row);return row
+}
+let s=fresh(),cfg,run=0,timer,mode='';
+const fmt=v=>v.toFixed(4);
+function render(){
+ const a=s.log.slice(-90),r=a.at(-1),scale=Math.max(.001,...a.map(v=>Math.abs(v.best)));
+ $('bal').textContent=s.cash.toFixed(2);$('profit').textContent=fmt(s.cash-1000);$('fills').textContent=s.fills;$('dd').textContent=(s.dd*100).toFixed(2)+'%';
+ $('line').setAttribute('points',a.map((v,i)=>[i*860/Math.max(1,a.length-1),72-v.best*65/scale].join(',')).join(' '));
+ $('edge').textContent=r?fmt(r.best)+' USDC':'—';
+ $('signal').textContent=r?'WETH ≈ '+r.price.toFixed(2)+' USDC  •  '+(s.trained<30?'მოდელი სწავლობს '+s.trained+'/30':'ლოგისტიკური მოდელი • ზრდის ქულა '+r.score.toFixed(3)+' / 1 (ექსპერიმენტული)'):'—';
+ $('rows').innerHTML=a.slice(-10).reverse().map(v=>'<tr><td>'+v.time.slice(11,19)+' UTC</td><td>'+v.block+'</td><td>'+fmt(v.a)+'</td><td>'+fmt(v.b)+'</td><td class="'+(v.pnl<0?'neg':'pos')+'">'+(v.pnl!==null?fmt(v.pnl):v.pending!==null?'სიგნალი':'—')+'</td></tr>').join('');
+ $('csv').disabled=!r
+}
+function lock(on){for(const id of ['go','demo','size','cost','slip'])$(id).disabled=on;$('stop').disabled=!on}
+function stop(reason){run++;clearTimeout(timer);lock(false);$('state').textContent=mode+' • '+reason}
+function start(fake){
+ const ids=['size','cost','slip'];if(ids.some(id=>!$(id).value||!$(id).checkValidity())){$('state').textContent='შეამოწმე პარამეტრები';return}
+ if(s.log.length&&!confirm('დაიწყოს ახალი სესია? ძველი ჩანაწერები წაიშლება.'))return;
+ cfg=Object.fromEntries(ids.map(id=>[id,Number($(id).value)]));s=fresh();render();lock(true);mode=fake?'DEMO • გამოგონილი მონაცემები':'BASE • სიმულაცია';
+ const token=++run;
+ async function tick(){
+ $('state').textContent=mode+' • ფასების შემოწმება…';
+ try{
+ const i=s.log.length,n=cfg.size;
+ const m=fake?{block:i+1,price:3000+12*Math.sin(i*.48),out:[n*(1.001+.005*Math.sin(i*1.25)),n*(.997-.005*Math.sin(i*1.25))]}:await market(n);
+ if(token!==run)return;
+ if(!fake&&s.log.length&&Date.now()-Date.parse(s.log.at(-1).time)>45000)s.pending=null;
+ step(s,m,cfg);render();
+ if(s.dd>=.05||s.cash<n+cfg.cost)return stop('რისკის ლიმიტი ან არასაკმარისი ბალანსი');
+ $('state').textContent=mode+' • '+new Date().toLocaleTimeString()+' • '+(s.pending===null?'დაკვირვება':'სიგნალი • ველოდებით შემდეგ ფასს')
+ }catch(e){if(token!==run)return;s.pending=null;$('state').textContent=mode+' • მონაცემები არ განახლდა • '+e.message+' • ხელახლა ვცდი'}
+ timer=setTimeout(tick,fake?1000:20000)
+ }
+ tick()
+}
+$('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);$('stop').onclick=()=>stop('გაჩერებულია');
+$('csv').onclick=()=>{
+ const lines=[['mode','size','networkCost','slipPercent',...Object.keys(s.log[0])],...s.log.map(r=>[mode,cfg.size,cfg.cost,cfg.slip,...Object.values(r)])];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(v=>v.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='Vaski-'+(mode.startsWith('DEMO')?'demo':'base')+'-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+</script></html>

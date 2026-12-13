@@ -1,0 +1,83 @@
+<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vaski • Base Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#edf4fc;font:15px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:36px 5%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{letter-spacing:3px}i{color:#69e8c1;font-style:normal}small,p,label,th{color:#9eafc5}h1{font-size:clamp(26px,5vw,44px);margin:24px 0 0;letter-spacing:-1px}h3{margin:0 0 10px}button,input{padding:10px 14px;border:1px solid #34465b;background:#182639;color:white;border-radius:10px;font:inherit}button{cursor:pointer}button:disabled,input:disabled{opacity:.5;cursor:default}#go{background:#69e8c1;color:#09221b;font-weight:bold}input{width:105px;display:block;margin-top:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:18px 0}article,section{background:#111c29;border:1px solid #243448;border-radius:16px;padding:18px;overflow:auto}article b{display:block;font:600 25px/1.7 monospace}section{margin:14px 0}svg{width:100%;height:145px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:9px;text-align:right;border-bottom:1px solid #263648}td:first-child,th:first-child{text-align:left}.neg{color:#ffa68e}.pos{color:#69e8c1}#state{max-width:100%;overflow-wrap:anywhere}summary{cursor:pointer}p{margin:8px 0}
+</style>
+<main><header><strong><i>◈</i> VASKI / LAB / REPLAY</strong><small>BASE 8453　•　UNISWAP V3　•　PAPER ONLY</small></header>
+<h1>Uniswap <i>•</i> 24 საათი</h1>
+<p>Base • USDC → WETH → USDC • 0.05% და 0.30% პულები</p>
+<section><button id="go">ტესტის დაწყება</button> <button id="stop" disabled>გაჩერება</button> <button id="csv" disabled>CSV ↓</button><p id="state" role="status">48 ისტორიული დაკვირვება • 30 წუთის ინტერვალი</p><progress id="progress" max="48" value="0" style="width:100%;accent-color:#69e8c1"></progress></section>
+<div class="grid"><article>ბალანსი · USDC<b id="bal">1000.0000</b></article><article>გარიგებები<b id="fills">0</b></article><article>საუკეთესო · USDC<b id="best">—</b></article><article>უარესი · USDC<b id="worst">—</b></article></div>
+<section><h3 id="summary">შედეგები</h3><p id="info"></p><p>ყოველ ნახევარ საათში ვამოწმებთ 100 USDC-ის ორივე მარშრუტს. პულის საკომისიო შედის ფასში. დამატებით ვაკლებთ 0.05 USDC-ს ქსელისთვის და 0.10%-ს ფასის ცვლილებისთვის. ორივე სავარაუდო ხარჯია.</p><p>თუ სხვაობა დადებითია, იმავე მარშრუტს დაახლოებით 20 წამის შემდეგ ვამოწმებთ და მხოლოდ ამ მეორე ფასით ვითვლით ვირტუალურ შედეგს. დაუდასტურებელი სიგნალი არ ითვლება გარიგებად. სინჯებს შორის მოკლე შესაძლებლობები გამოტოვებულია. ეს არ არის უწყვეტი ტესტი. საფულე არ გამოიყენება.</p></section>
+<section><table><thead><tr><th>UTC</th><th>ბლოკი</th><th>0.05 → 0.30</th><th>0.30 → 0.05</th><th>შედეგი</th></tr></thead><tbody id="rows"></tbody></table></section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const Q='0x3d4e44eb1374240ce5f1b871ab261cd16335b76a',U='833589fcd6edb6e08f4c7c32d4f71b54bda02913',W='4200000000000000000000000000000000000006';
+const word=n=>BigInt(n).toString(16).padStart(64,'0');
+function callData(a,b,n,fee){return '0xc6a5026a'+a.padStart(64,'0')+b.padStart(64,'0')+word(n)+word(fee)+word(0)}
+let seq=0;
+async function request(method,params=[]){
+ if(!['eth_chainId','eth_getBlockByNumber','eth_call'].includes(method))throw Error('RPC');
+ const id=++seq,r=await fetch('https://mainnet.base.org',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method,params,id}),signal:AbortSignal.timeout(7000)});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const v=await r.json();if(v.id!==id||v.error||!v.result)throw Error('RPC '+(v.error?.code||'მიუწვდომელია')+' '+(v.error?.message||'').slice(0,90));return v.result
+}
+async function quote(a,b,n,fee,block){
+ const x=await rpc('eth_call',[{to:Q,data:callData(a,b,n,fee)},block]);
+ if(!/^0x[0-9a-f]{256}$/i.test(x))throw Error('QuoterV2');
+ const out=BigInt(x.slice(0,66));if(out<=0n)throw Error('ფასი მიუწვდომელია');return out
+}
+
+const pause=n=>new Promise(r=>setTimeout(r,n));
+async function rpc(...args){try{return await request(...args)}catch(e){await pause(1300);return request(...args)}}
+const hex=n=>'0x'+n.toString(16),fmt=x=>x.toFixed(4);
+async function both(n){
+ const b=hex(n),f=[500,3000];
+ const buy=await Promise.all(f.map(v=>quote(U,W,100000000n,v,b)));
+ const sell=await Promise.all(buy.map((v,i)=>quote(W,U,v,f[1-i],b)));
+ return sell.map(v=>Number(v)/1e6*.999-100.05)
+}
+let log=[],running=false;
+$('stop').onclick=()=>{running=false};
+$('go').onclick=async()=>{
+ if(log.length&&!confirm('დავიწყოთ ახალი ტესტი? წინა შედეგები წაიშლება.'))return;
+ running=true;log=[];$('go').disabled=true;$('stop').disabled=false;$('rows').textContent='';$('progress').value=0;
+ let cash=1000,fills=0,miss=0,signals=0,errs=0;
+ function render(){
+ const a=log.map(r=>Math.max(r.a,r.b));
+ $('bal').textContent=fmt(cash);$('fills').textContent=fills;$('best').textContent=a.length?fmt(Math.max(...a)):'—';$('worst').textContent=a.length?fmt(Math.min(...a)):'—';
+ $('summary').textContent='სინჯები '+log.length+'/48 • სიგნალები '+signals+' • დაუდასტურებელი '+miss+' • შეცდომები '+errs;
+ $('info').textContent=a.length?'საუკეთესო მარშრუტების საშუალო სხვაობა '+fmt(a.reduce((x,y)=>x+y,0)/a.length)+' USDC • სიმულაციის შედეგი '+fmt(cash-1000)+' USDC':'';
+ $('csv').disabled=!log.length
+ }
+ render();
+ try{
+ if(BigInt(await rpc('eth_chainId'))!==8453n)throw Error('ქსელი');
+ const head=await rpc('eth_getBlockByNumber',['latest',false]);
+ if(!(Math.abs(Number(head.timestamp)-Date.now()/1000)<90))throw Error('ძველი ბლოკი');
+ const ref=await rpc('eth_getBlockByNumber',[hex(Number(head.number)-9000),false]);
+ const rate=9000/(Number(head.timestamp)-Number(ref.timestamp));
+ if(!(rate>0&&rate<100))throw Error('დრო');
+ for(let i=0;i<48&&running;i++){
+ const n=Number(head.number)-Math.round((30+1800*i)*rate);
+ $('state').textContent='მოწმდება ბლოკი '+n+' • '+(i+1)+'/48';
+ try{
+ const b=await rpc('eth_getBlockByNumber',[hex(n),false]);
+ if(Number(b.number)!==n||Math.abs(Number(head.timestamp)-Number(b.timestamp)-30-1800*i)>60)throw Error('ბლოკის დრო '+rate+' '+b.timestamp+' '+head.timestamp);
+ const [a,c]=await both(n),dir=a>=c?0:1;let pnl=null;
+ if(Math.max(a,c)>0){signals++;try{pnl=(await both(n+Math.round(20*rate)))[dir];cash+=pnl;fills++}catch{miss++}}
+ const time=new Date(Number(b.timestamp)*1000).toISOString();
+ log.push({time,block:n,a,b:c,route:dir,pnl});
+ const tr=document.createElement('tr');
+ for(let x of [time.slice(5,19).replace('T',' '),n,fmt(a),fmt(c),pnl===null?(Math.max(a,c)>0?'უცნობი':'გამოტოვება'):fmt(pnl)])tr.insertCell().textContent=x;
+ $('rows').append(tr)
+ }catch(e){errs++;if(errs>=3&&!log.length)throw e}
+ $('progress').value=i+1;render();await pause(600)
+ }
+ $('state').textContent=running?'დასრულდა • '+log.length+' წარმატებული შემოწმება':'გაჩერებულია'
+ }catch(e){$('state').textContent='ვერ დასრულდა • '+e.message}
+ finally{render();running=false;$('go').disabled=false;$('stop').disabled=true}
+};
+$('csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['UTC,block,net500_3000,net3000_500,routeIndex,paperPnL',...log.map(x=>Object.values(x).join(','))].join('\r\n')],{type:'text/csv'}));a.download='Uniswap24h.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+</script></html>

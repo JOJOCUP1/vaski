@@ -1,0 +1,129 @@
+<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vaski • Base Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#edf4fc;font:15px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:36px 5%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{letter-spacing:3px}i{color:#69e8c1;font-style:normal}small,p,label,th{color:#9eafc5}h1{font-size:clamp(26px,5vw,44px);margin:24px 0 0;letter-spacing:-1px}h3{margin:0 0 10px}button,input{padding:10px 14px;border:1px solid #34465b;background:#182639;color:white;border-radius:10px;font:inherit}button{cursor:pointer}button:disabled,input:disabled{opacity:.5;cursor:default}#go{background:#69e8c1;color:#09221b;font-weight:bold}input{width:105px;display:block;margin-top:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:18px 0}article,section{background:#111c29;border:1px solid #243448;border-radius:16px;padding:18px;overflow:auto}article b{display:block;font:600 25px/1.7 monospace}section{margin:14px 0}svg{width:100%;height:145px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:9px;text-align:right;border-bottom:1px solid #263648}td:first-child,th:first-child{text-align:left}.neg{color:#ffa68e}.pos{color:#69e8c1}#state{max-width:100%;overflow-wrap:anywhere}summary{cursor:pointer}p{margin:8px 0}
+</style>
+<main><header><strong><i>◈</i> VASKI / LAB / 02</strong><small>BASE 8453　•　UNISWAP V3 + AERODROME　•　PAPER ONLY</small></header>
+<h1>Base <i>/</i> სავაჭრო ლაბორატორია</h1>
+<p>100 USDC თითო მარშრუტზე • 1,000 USDC ვირტუალური ბალანსი • ფულის გადარიცხვის გარეშე</p>
+<section><div class="row"><button id="go">ბოლო 24 საათი</button><button id="live">ცოცხალი ტესტი</button><button id="stop" disabled>გაჩერება</button><button id="csv" disabled>CSV ↓</button></div><p role="status" id="state">აირჩიე 48 ისტორიული სინჯი ან ახალი ბლოკების მონიტორინგი.</p><i id="msg"></i></section>
+<div class="grid"><article>ბალანსი<b id="bal">1000.0000</b></article><article>სინჯები<b id="cnt">0</b></article><article>სიგნალები<b id="sig">0</b></article><article>გარიგებები<b id="num">0</b></article></div>
+<section><h3>წმინდა სხვაობა · USDC</h3><p id="stat"></p><table><thead><tr><th>მარშრუტი</th><th>სინჯი</th><th>ბოლო</th><th>საშუალო</th><th>საუკეთესო</th><th>დადებითი</th></tr></thead><tbody id="rows"></tbody></table><p>W = WETH • BTC = cbBTC • UNI5 = 0.05% • UNI30 = 0.30% • AERO = Aerodrome Classic volatile. ყველა გზა იწყება და მთავრდება USDC-ით. ბოლო ოთხი გზა სამკუთხაა. ტირე ნიშნავს, რომ ფასი ვერ მივიღეთ.</p></section>
+<section><h3>როგორ ითვლება</h3><p>ყოველი სინჯი ერთ ბლოკზე ამოწმებს ყველა გზას. ფასებში პულის ხარჯი უკვე შედის. ვაკლებთ 0.10%-იან მარაგს და ქსელის სავარაუდო ხარჯს. დადებითი სიგნალი ხელახლა ფასდება შემდეგ სინჯზე, ისტორიულ რეჟიმში დაახლოებით 20 წამში. 35 წამზე ძველი სიგნალი უქმდება. 5% ვარდნაზე ახალი პოზიციები აღარ იხსნება.</p><p>გაზის მოდელი იყენებს ბლოკის საბაზო ტარიფს, 0.001 gwei დანამატს, Uniswap-ის შეფასებას, 105,000 ერთეულს AERO გაცვლაზე, 110,000 დამატებით ერთეულს და L1-ის ორაკულის შეფასებას 640 ბაიტზე. რეალური შესრულების ხარჯი შეიძლება განსხვავდებოდეს.</p><p>ცოცხალი რეჟიმი ამოწმებს უახლეს ხელმისაწვდომ ბლოკს. ყველა ბლოკის დაფარვა გარანტირებული არ არის. გვერდის დახურვამდე შეინახე CSV. ეკრანის გათიშვამ ან ძილის რეჟიმმა შეიძლება მუშაობა შეაფერხოს.</p></section></main>
+<script>
+'use strict';
+
+const Q='0x3d4e44eb1374240ce5f1b871ab261cd16335b76a',U='833589fcd6edb6e08f4c7c32d4f71b54bda02913',W='4200000000000000000000000000000000000006';
+const word=n=>BigInt(n).toString(16).padStart(64,'0');
+function callData(a,b,n,fee){return '0xc6a5026a'+a.padStart(64,'0')+b.padStart(64,'0')+word(n)+word(fee)+word(0)}
+let seq=0;
+async function request(method,params=[]){
+ if(!['eth_chainId','eth_getBlockByNumber','eth_call'].includes(method))throw Error('RPC');
+ const id=++seq,r=await fetch(endpoint,{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method,params,id}),signal:AbortSignal.timeout(7000)});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const v=await r.json();if(v.id!==id||v.error||!v.result)throw Error('RPC '+(v.error?.code||'მიუწვდომელია')+' '+(v.error?.message||'').slice(0,90));return v.result
+}
+
+const endpoint=typeof window==='undefined'?(process.env.BASE_RPC_URL||'https://mainnet.base.org'):'https://mainnet.base.org';
+const B='cbb7c0000ab88b473b1f5afd9ef808440eed33bf',A='cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43',F='420dd381b31aef6683db6b902084cb0ffece40da',M='0xca11bde05977b3631167028862be2a173976ca11',G='420000000000000000000000000000000000000f';
+const pause=ms=>new Promise(r=>setTimeout(r,ms)),hex=n=>'0x'+n.toString(16),pad=x=>x.padStart(64,'0');
+async function rpc(...args){try{return await request(...args)}catch{await pause(900);return request(...args)}}
+function swap(a,b,n,f){
+ return f===0?[A,'5509a1ac'+word(n)+word(64)+word(1)+pad(a)+pad(b)+word(0)+pad(F)]:[Q.slice(2),callData(a,b,n,f).slice(2)]
+}
+function read(x,i){if(i+64>x.length)throw Error('ABI');return BigInt('0x'+x.slice(i,i+64))}
+async function multi(calls,block){
+ const chunks=calls.map(([t,d])=>pad(t)+word(1)+word(96)+word(d.length/2)+d.padEnd(Math.ceil(d.length/64)*64,'0'));
+ let off=32*calls.length;
+ const data='0x82ad56cb'+word(32)+word(calls.length)+chunks.map(v=>{let a=word(off);off+=v.length/2;return a}).join('')+chunks.join('');
+ const x=(await rpc('eth_call',[{to:M,data},hex(block)])).slice(2);
+ if(read(x,0)!==32n||Number(read(x,64))!==calls.length)throw Error('Multicall');
+ return calls.map(([t],i)=>{
+ const j=128+2*Number(read(x,128+i*64));
+ if(read(x,j)!==1n)return null;
+ const k=j+Number(read(x,j+64))*2,len=Number(read(x,k)),z=k+64;
+ if(len!==(t===G?32:128))return null;
+ if(t===A&&(read(x,z)!==32n||read(x,z+64)!==2n))return null;
+ return {out:read(x,z+(t===A?192:0)),gas:t===Q.slice(2)?Number(read(x,z+192)):t===A?105000:0}
+ })
+}
+const names=['W UNI5 → AERO','W AERO → UNI5','BTC UNI5 → AERO','BTC AERO → UNI5','W UNI5 → UNI30','W UNI30 → UNI5','UNI W → BTC','UNI BTC → W','AERO W → UNI BTC','AERO BTC → UNI W'];
+async function header(tag='latest'){const b=await rpc('eth_getBlockByNumber',[tag,false]);return {n:Number(b.number),ts:Number(b.timestamp),base:Number(b.baseFeePerGas)}}
+async function scan(h){
+ const {n,ts,base}=h,N=100000000n;
+ const first=await multi([swap(U,W,N,500),swap(U,W,N,0),swap(U,B,N,500),swap(U,B,N,0),swap(U,W,N,3000),[G,'f1c7a58b'+word(640)]],n);
+ if(!first[0]?.out||!first[5]||!(base>0))throw Error('WETH / L1 oracle');
+ const l1=Number(first[5].out),eth=1e20/Number(first[0].out);
+ const legs=[[0,W,U,0],[1,W,U,500],[2,B,U,0],[3,B,U,500],[0,W,U,3000],[4,W,U,500],[0,W,B,500],[2,B,W,500],[1,W,B,500],[3,B,W,500]];
+ async function next(spec,prev){
+ const valid=spec.filter(([i])=>prev[i]?.out>0n);
+ if(!valid.length)return spec.map(()=>null);
+ const batch=await multi(valid.map(([i,a,b,f])=>swap(a,b,prev[i].out,f)),n);
+ return spec.map(([i])=>{if(!prev[i]?.out)return null;const item=batch.shift();return item?.out?{out:item.out,gas:prev[i].gas+item.gas}:null})
+ }
+ const mid=await next(legs,first);
+ const end=await next([[6,B,U,500],[7,W,U,500],[8,B,U,500],[9,W,U,500]],mid);
+ const quotes=[...mid.slice(0,6),...end].map(v=>{
+ if(!v)return null;
+ const out=Number(v.out)/1e6,gas=((v.gas+110000)*(base+1000000)+l1)*eth/1e18;
+ if(!(out>0&&out<200&&gas>=0&&Number.isFinite(gas)))return null;
+ return {gross:out-100,gas,net:out*.999-100-gas}
+ });
+ if(!quotes.some(Boolean))throw Error('No routes');
+ return {n,ts,eth,base,l1,quotes}
+}
+function fresh(){return {cash:1000,peak:1000,dd:0,count:0,loss:0,wins:0,signals:0,unfilled:0,pending:null,last:0,gaps:0,missed:0,errors:0,totals:names.map(()=>({count:0,sum:0,best:null,positive:0}))}}
+function record(s,r,live){
+ if(r.n<=s.last)throw Error('Old block');
+ if(live&&s.last)s.gaps+=r.n-s.last-1;s.last=r.n;s.count++;
+ let best=-1;
+ r.quotes.forEach((v,i)=>{if(!v){s.missed++;return}const t=s.totals[i];t.count++;t.sum+=v.net;t.best=t.best===null?v.net:Math.max(t.best,v.net);if(v.net>0)t.positive++;if(best<0||v.net>r.quotes[best].net)best=i});
+ r.best=best;r.pnl=null;r.route=null;
+ if(s.pending){const p=s.pending;s.pending=null;const q=r.quotes[p.i];
+ if(q&&r.ts-p.ts<=35){r.pnl=q.net;r.route=p.i;s.cash+=q.net;if(q.net>0)s.wins++;else s.loss++;s.peak=Math.max(s.peak,s.cash);s.dd=Math.max(s.dd,1-s.cash/s.peak)}else s.unfilled++
+ }else if(r.quotes[best].net>0&&s.dd<.05&&s.cash>=101){s.pending={i:best,ts:r.ts};s.signals++}
+ r.balance=s.cash;return r
+}
+async function head(){if(Number(await rpc('eth_chainId'))!==8453)throw Error('Wrong chain');const h=await header();if(!(Math.abs(Date.now()/1000-h.ts)<60))throw Error('Stale block');return h}
+async function historical(h,age,rate){
+ const b=await header(hex(h.n-Math.round(age*rate)));if(Math.abs(h.ts-b.ts-age)>45)throw Error('Block time');return scan(b)
+}
+
+const $=id=>document.getElementById(id),fmt=n=>n==null?'—':n.toFixed(5);
+let s=fresh(),log=[],on=false;
+function draw(r){
+ $('bal').textContent=s.cash.toFixed(4);$('cnt').textContent=s.count;$('sig').textContent=s.signals;$('num').textContent=s.wins+s.loss;
+ $('stat').textContent='შეცდომები '+s.errors+' • ფასის გარეშე '+s.missed+' • გამოტოვებული ბლოკები '+s.gaps+' • დაუდასტურებელი სიგნალები '+s.unfilled+' • მაქს. ვარდნა '+(s.dd*100).toFixed(2)+'%';
+ $('rows').innerHTML=s.totals.map((v,i)=>'<tr><td>'+names[i]+'</td><td>'+v.count+'</td><td>'+fmt(r?.quotes[i]?.net)+'</td><td>'+fmt(v.count?v.sum/v.count:null)+'</td><td class="'+(v.best>0?'pos':'neg')+'">'+fmt(v.best)+'</td><td>'+v.positive+'</td></tr>').join('');
+ $('csv').disabled=!log.length;
+ $('msg').textContent=r?'ბლოკი '+r.n+' • '+names[r.best]+' • '+fmt(r.quotes[r.best].net)+' USDC • '+(r.pnl!==null?'შედეგი '+fmt(r.pnl):s.pending?'სიგნალი':'გარიგება არ შესრულდა'):''
+}
+function save(r,live){record(s,r,live);log.push(r);if(log.length>10000)log.shift();draw(r)}
+async function start(live){
+ if(on||log.length&&!confirm('დაიწყოს ახალი სესია? მიმდინარე ცხრილი გასუფთავდება.'))return;
+ on=true;s=fresh();log=[];draw();$('go').disabled=$('live').disabled=true;$('stop').disabled=false;
+ $('state').textContent='Base • დაკავშირება…';
+ try{
+ const h=await head(),rate=live?0:9000/(h.ts-(await header(hex(h.n-9000))).ts);
+ for(let i=0;on&&(live||i<48);i++){
+ try{
+ const age=30+1800*(47-i);
+ const b=live?await header():null;
+ if(live&&(b.n<=s.last||Math.abs(Date.now()/1000-b.ts)>45)){await pause(1500);continue}
+ const r=live?await scan(b):await historical(h,age,rate);if(!on)break;
+ save(r,live);$('state').textContent=(live?'LIVE':'ისტორია '+(i+1)+'/48')+' • '+new Date(r.ts*1000).toISOString()+' • CSV ბოლო 10,000 სინჯი';
+ if(!live&&s.pending){try{save(await historical(h,age-20,rate),false)}catch{s.pending=null;s.unfilled++;s.errors++}}
+ }catch(e){s.errors++;if(s.pending){s.pending=null;s.unfilled++}draw(log.at(-1));$('state').textContent='შეცდომა • '+e.message;if(!live&&s.count===0&&s.errors>=3)throw e;await pause(1800)}
+ await pause(live?1300:550)
+ }
+ $('state').textContent=on?'დასრულდა • '+s.count+' სინჯი':'გაჩერებულია'
+ }catch(e){$('state').textContent='შეცდომა • '+e.message}
+ finally{if(s.pending){s.pending=null;s.unfilled++}on=false;$('go').disabled=$('live').disabled=false;$('stop').disabled=true;draw(log.at(-1))}
+}
+$('go').onclick=()=>start(false);$('live').onclick=()=>start(true);$('stop').onclick=()=>{on=false;$('state').textContent='ჩერდება…'};
+$('csv').onclick=()=>{
+ const rows=[['UTC','block','ETH_USDC','baseWei','L1Wei','route','gross','gasUSDC','net','executedPnL','balance']];
+ for(const r of log)r.quotes.forEach((v,i)=>rows.push([new Date(r.ts*1000).toISOString(),r.n,r.eth,r.base,r.l1,names[i],v?.gross,v?.gas,v?.net,i===r.route?r.pnl:null,r.balance]));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(x=>x.join(',')).join('\r\n')],{type:'text/csv'}));a.download='Vaski2-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+};draw()
+</script></html>
